@@ -114,6 +114,8 @@ tasks.configureEach {
         val apkDirProvider = layout.buildDirectory.dir("outputs/apk/debug")
         val rootDirFile = rootProject.projectDir
         val rootBuildDir = rootProject.projectDir.resolve("build")
+        val dotBuildDir = rootProject.projectDir.resolve(".build")
+        val rootApkDir = rootProject.projectDir.resolve("apk")
         val apkFileName = "billasradio.v$resolvedVersionName.apk"
         doLast {
             val apkDir = apkDirProvider.get().asFile
@@ -121,14 +123,19 @@ tasks.configureEach {
             val defaultApk = apkDir.resolve("app-debug.apk")
             if (namedApk.exists()) {
                 namedApk.copyTo(defaultApk, overwrite = true)
-                rootDirFile.listFiles { file ->
+                listOf(rootDirFile, rootBuildDir, dotBuildDir).forEach { dir ->
+                    dir.listFiles { file ->
+                        file.isFile && file.name.startsWith("billasradio.v") && file.name.endsWith(".apk")
+                    }?.forEach { it.delete() }
+                }
+                if (dotBuildDir.exists() && dotBuildDir.listFiles()?.isEmpty() == true) {
+                    dotBuildDir.delete()
+                }
+                rootApkDir.mkdirs()
+                rootApkDir.listFiles { file ->
                     file.isFile && file.name.startsWith("billasradio.v") && file.name.endsWith(".apk")
                 }?.forEach { it.delete() }
-                rootBuildDir.mkdirs()
-                rootBuildDir.listFiles { file ->
-                    file.isFile && file.name.startsWith("billasradio.v") && file.name.endsWith(".apk")
-                }?.forEach { it.delete() }
-                namedApk.copyTo(rootBuildDir.resolve(apkFileName), overwrite = true)
+                namedApk.copyTo(rootApkDir.resolve(apkFileName), overwrite = true)
             }
         }
     }
