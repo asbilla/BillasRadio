@@ -301,6 +301,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _audioFormat = MutableStateFlow<androidx.media3.common.Format?>(null)
     val audioFormat: StateFlow<androidx.media3.common.Format?> = _audioFormat
 
+    val videoPlayer: StateFlow<Player?> = PlaybackService.activePlayerFlow
+
+    private val _hasVideo = MutableStateFlow(false)
+    val hasVideo: StateFlow<Boolean> = _hasVideo
+
+    private val _videoAspectRatio = MutableStateFlow(16f / 9f)
+    val videoAspectRatio: StateFlow<Float> = _videoAspectRatio
+
+    private val carUxMonitor = com.billasradio.app.car.CarUxMonitor(application)
+    val carUxRestricted: StateFlow<Boolean> = carUxMonitor.isDistractionOptimizationRequired
+
     private val _audioPassthrough = MutableStateFlow(prefs.getBoolean("audio_passthrough", false))
     val audioPassthrough: StateFlow<Boolean> = _audioPassthrough
 
@@ -469,6 +480,78 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+
+        viewModelScope.launch {
+            var attachedPlayer: Player? = null
+            var listener: Player.Listener? = null
+            PlaybackService.activePlayerFlow.collect { active ->
+                listener?.let { l -> attachedPlayer?.removeListener(l) }
+                attachedPlayer = active
+                if (active != null) {
+                    val l = object : Player.Listener {
+                        override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                            if (videoSize.width > 0 && videoSize.height > 0) {
+                                _hasVideo.value = true
+                                val ratio = (videoSize.width.toFloat() / videoSize.height.toFloat()).coerceIn(0.5f, 2.39f)
+                                _videoAspectRatio.value = ratio
+                            }
+                        }
+
+                        override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                            updateTracksState(tracks)
+                        }
+                    }
+                    listener = l
+                    active.addListener(l)
+                    if (active.videoSize.width > 0 && active.videoSize.height > 0) {
+                        _hasVideo.value = true
+                        _videoAspectRatio.value = (active.videoSize.width.toFloat() / active.videoSize.height.toFloat()).coerceIn(0.5f, 2.39f)
+                    }
+                    updateTracksState(active.currentTracks)
+                } else {
+                    listener = null
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            combine(carUxRestricted, _hasVideo, _isPlaying) { restricted, hasVideo, playing ->
+                restricted && hasVideo && playing
+            }.collect { shouldPauseVideo ->
+                if (shouldPauseVideo) {
+                    player?.pause()
+                }
+            }
+        }
+    }
+
+    private fun updateTracksState(tracks: androidx.media3.common.Tracks) {
+        var foundVideo = false
+        for (group in tracks.groups) {
+            if (group.type == C.TRACK_TYPE_VIDEO && (group.isSelected || group.isSupported)) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i) || group.isTrackSupported(i)) {
+                        val fmt = group.getTrackFormat(i)
+                        if (fmt.width > 0 && fmt.height > 0) {
+                            _videoAspectRatio.value = (fmt.width.toFloat() / fmt.height.toFloat()).coerceIn(0.5f, 2.39f)
+                        }
+                        foundVideo = true
+                        break
+                    }
+                }
+            }
+            if (group.type == C.TRACK_TYPE_AUDIO && group.isSelected) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) {
+                        _audioFormat.value = group.getTrackFormat(i)
+                        break
+                    }
+                }
+            }
+        }
+        if (!tracks.isEmpty) {
+            _hasVideo.value = foundVideo
+        }
     }
 
     private fun isMediaForCurrentStation(controller: MediaController): Boolean {
@@ -566,6 +649,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             addToRecent(newStation)
                             if (isDifferentStation) {
                                 _audioFormat.value = null
+                                _hasVideo.value = MediaUtils.isVideoEntry(newStation)
+                                _videoAspectRatio.value = 16f / 9f
                             }
                         }
                         _mediaMetadata.value = mediaItem?.mediaMetadata
@@ -573,16 +658,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                     override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
                         if (!isMediaForCurrentStation(controller)) return
-                        for (group in tracks.groups) {
-                            if (group.type == C.TRACK_TYPE_AUDIO && group.isSelected) {
-                                for (i in 0 until group.length) {
-                                    if (group.isTrackSelected(i)) {
-                                        _audioFormat.value = group.getTrackFormat(i)
-                                        break
-                                    }
-                                }
-                            }
-                        }
+                        updateTracksState(tracks)
                     }
                 })
 
@@ -590,18 +666,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _isPlaying.value = controller.isPlaying
                 _mediaMetadata.value = controller.mediaMetadata
                 
-                controller.currentTracks.let { tracks ->
-                    for (group in tracks.groups) {
-                        if (group.type == C.TRACK_TYPE_AUDIO && group.isSelected) {
-                            for (i in 0 until group.length) {
-                                if (group.isTrackSelected(i)) {
-                                    _audioFormat.value = group.getTrackFormat(i)
-                                    break
-                                }
-                            }
-                        }
-                    }
-                }
+                updateTracksState(controller.currentTracks)
                 val currentId = controller.currentMediaItem?.mediaId
                 val currentUuid = if (currentId?.contains("|station:") == true) currentId.split("|")[1].removePrefix("station:") else currentId
                 
@@ -674,7 +739,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startScreensaverTimer() {
         viewModelScope.launch {
             while (true) {
-                if (_screensaverEnabled.value && _isPlaying.value && !_isScreensaverShowing.value) {
+                if (_screensaverEnabled.value && _isPlaying.value && !_isScreensaverShowing.value && !_hasVideo.value) {
                     val idleTime = System.currentTimeMillis() - lastInteractionTime
                     if (idleTime > _screensaverTimeout.value * 60 * 1000L) {
                         _isScreensaverShowing.value = true
@@ -2337,6 +2402,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Adds a custom Live TV stream link or local/remote video file to Favourites and optionally plays it. */
+    fun addCustomMediaItem(
+        name: String,
+        url: String,
+        artworkUrl: String = "",
+        isLiveTv: Boolean = true,
+        playImmediately: Boolean = true
+    ) {
+        val cleanName = name.trim()
+        val cleanUrl = url.trim()
+        if (cleanName.isBlank() || cleanUrl.isBlank()) return
+        val cleanArt = artworkUrl.trim()
+        val newStation = Station(
+            stationUuid = java.util.UUID.randomUUID().toString(),
+            name = cleanName,
+            url = cleanUrl,
+            favicon = cleanArt,
+            tags = if (isLiveTv) "Live TV, Video" else "Video",
+            country = "",
+            countryCode = null,
+            language = "",
+            votes = 0,
+            codec = when {
+                MediaUtils.isHlsStream(cleanUrl) -> "HLS"
+                MediaUtils.isDashStream(cleanUrl) -> "DASH"
+                else -> "VIDEO"
+            },
+            bitrate = 0,
+            urlResolved = cleanUrl
+        )
+        val updatedFavorites = _favorites.value.toMutableSet().apply { add(newStation.stationUuid) }
+        val updatedList = listOf(newStation) + _favoriteStations.value.filterNot { it.stationUuid == newStation.stationUuid }
+        _favorites.value = updatedFavorites
+        _favoriteStations.value = updatedList
+        saveFavoritesToPrefs(updatedFavorites, updatedList)
+        if (_selectedNavItem.value == NavigationItem.Favourites) {
+            _allStations.value = updatedList
+            _stations.value = updatedList
+        }
+        if (playImmediately) {
+            playStation(newStation, updatedList)
+        }
+    }
+
     fun exportFavoritesToM3u(uri: Uri) {
         viewModelScope.launch {
             try {
@@ -2607,6 +2716,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _error.value = null
         _mediaMetadata.value = null
         _audioFormat.value = null
+        _hasVideo.value = MediaUtils.isVideoEntry(finalStation)
+        _videoAspectRatio.value = 16f / 9f
 
         // The media session's bitmap loader supplies the app-icon fallback for the
         // current item; do not embed a full-size icon in every playlist item.
@@ -2632,12 +2743,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                     val sId = if (parentId != null) "$parentId|station:${s.stationUuid}" else s.stationUuid
 
+                    val mediaType = if (MediaUtils.isVideoEntry(s)) {
+                        androidx.media3.common.MediaMetadata.MEDIA_TYPE_VIDEO
+                    } else {
+                        androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION
+                    }
                     val metaBuilder = androidx.media3.common.MediaMetadata.Builder()
                         .setArtist(s.tags)
                         .setExtras(sExtras)
                         .setIsBrowsable(false)
                         .setIsPlayable(true)
-                        .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                        .setMediaType(mediaType)
                     if (artUri != null) {
                         metaBuilder.setArtworkUri(artUri)
                     }
@@ -2647,11 +2763,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         .setMediaId(sId)
                         .setMediaMetadata(metaBuilder.build())
                     
-                    val isHls = s.streamUrl.lowercase().let { url ->
-                        url.endsWith(".m3u8") || url.endsWith(".m3u")
-                    } || (s.codec?.contains("hls", ignoreCase = true) == true)
-                    if (isHls) {
-                        builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                    MediaUtils.inferStreamMimeType(s.streamUrl, s.codec)?.let { mime ->
+                        builder.setMimeType(mime)
+                    }
+                    if (MediaUtils.isLikelyLiveStream(s.streamUrl, s.codec)) {
+                        builder.setLiveConfiguration(
+                            MediaItem.LiveConfiguration.Builder()
+                                .setMaxPlaybackSpeed(1.02f)
+                                .setMinPlaybackSpeed(0.98f)
+                                .build()
+                        )
                     }
                     builder.build()
                 }.toMutableList()
@@ -2679,12 +2800,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
+                val mediaType = if (MediaUtils.isVideoEntry(finalStation)) {
+                    androidx.media3.common.MediaMetadata.MEDIA_TYPE_VIDEO
+                } else {
+                    androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION
+                }
                 val metaBuilder = androidx.media3.common.MediaMetadata.Builder()
                     .setArtist(finalStation.tags)
                     .setExtras(sExtras)
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
-                    .setMediaType(androidx.media3.common.MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+                    .setMediaType(mediaType)
                 if (artworkUri != null) {
                     metaBuilder.setArtworkUri(artworkUri)
                 } else if (appIconBytes != null) {
@@ -2698,11 +2824,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .setMediaId(sId)
                     .setMediaMetadata(metaBuilder.build())
                 
-                val isHls = finalStation.streamUrl.lowercase().let { url ->
-                    url.endsWith(".m3u8") || url.endsWith(".m3u")
-                } || (finalStation.codec?.contains("hls", ignoreCase = true) == true)
-                if (isHls) {
-                    mediaItemBuilder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+                MediaUtils.inferStreamMimeType(finalStation.streamUrl, finalStation.codec)?.let { mime ->
+                    mediaItemBuilder.setMimeType(mime)
+                }
+                if (MediaUtils.isLikelyLiveStream(finalStation.streamUrl, finalStation.codec)) {
+                    mediaItemBuilder.setLiveConfiguration(
+                        MediaItem.LiveConfiguration.Builder()
+                            .setMaxPlaybackSpeed(1.02f)
+                            .setMinPlaybackSpeed(0.98f)
+                            .build()
+                    )
                 }
                 
                 it.setMediaItem(mediaItemBuilder.build())
@@ -2727,10 +2858,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val builder = MediaItem.Builder()
                 .setUri(station.streamUrl)
                 .setMediaId(station.stationUuid)
-            if (station.streamUrl.lowercase().let { it.endsWith(".m3u8") || it.endsWith(".m3u") }
-                || (station.codec?.contains("hls", ignoreCase = true) == true)
-            ) {
-                builder.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+            MediaUtils.inferStreamMimeType(station.streamUrl, station.codec)?.let { mime ->
+                builder.setMimeType(mime)
+            }
+            if (MediaUtils.isLikelyLiveStream(station.streamUrl, station.codec)) {
+                builder.setLiveConfiguration(
+                    MediaItem.LiveConfiguration.Builder()
+                        .setMaxPlaybackSpeed(1.02f)
+                        .setMinPlaybackSpeed(0.98f)
+                        .build()
+                )
             }
             player.setMediaItem(builder.build())
             player.prepare()
@@ -2775,12 +2912,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun seekTo(positionMs: Long) {
+        val target = positionMs.coerceAtLeast(0L)
+        player?.seekTo(target)
+        _playbackTime.value = target
+    }
+
     fun stopPlayback() {
         player?.stop()
         _isPlaying.value = false
         _currentStation.value = null
         _mediaMetadata.value = null
         _audioFormat.value = null
+        _hasVideo.value = false
+        _videoAspectRatio.value = 16f / 9f
     }
 
     fun searchStations(query: String) {
@@ -2808,6 +2953,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        carUxMonitor.release()
         controllerFuture?.cancel(true)
         controllerFuture = null
         super.onCleared()

@@ -202,6 +202,7 @@ import com.billasradio.app.ui.theme.BillasRadioTheme
 import com.billasradio.app.ui.PhoneMainScreen
 import com.billasradio.app.ui.PhoneNowPlayingBar
 import com.billasradio.app.ui.PhoneNowPlayingScreen
+import com.billasradio.app.ui.VideoPlayerSurface
 import com.billasradio.app.ui.viewmodel.BitrateFilter
 import com.billasradio.app.ui.viewmodel.GenreGroup
 import com.billasradio.app.ui.viewmodel.MainViewModel
@@ -312,7 +313,11 @@ class MainActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch {
-            viewModel.isPlaying.collect { updatePipParams() }
+            kotlinx.coroutines.flow.combine(
+                viewModel.isPlaying,
+                viewModel.hasVideo,
+                viewModel.videoAspectRatio
+            ) { _, _, _ -> }.collect { updatePipParams() }
         }
     }
 
@@ -373,8 +378,14 @@ class MainActivity : ComponentActivity() {
             openIntent
         )
 
+        val pipAspectRatio = if (viewModel.hasVideo.value) {
+            val ratio = viewModel.videoAspectRatio.value.coerceIn(0.45f, 2.35f)
+            Rational((ratio * 100).toInt(), 100)
+        } else {
+            Rational(239, 100)
+        }
         val builder = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational(239, 100))
+            .setAspectRatio(pipAspectRatio)
             .setActions(listOf(openAction, stopAction))
 
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -436,8 +447,21 @@ fun PhoneMainLayout(isPip: Boolean, showSplash: Boolean, viewModel: MainViewMode
     val selectedTag by viewModel.selectedTag.collectAsState()
     val selectedCountry by viewModel.selectedCountry.collectAsState()
     val selectedSearchTag by viewModel.selectedSearchTag.collectAsState()
+    val hasVideo by viewModel.hasVideo.collectAsState()
+    val currentStationForAutoOpen by viewModel.currentStation.collectAsState()
     var showExitDialog by remember { mutableStateOf(false) }
     var showNowPlaying by remember { mutableStateOf(false) }
+    var lastAutoOpenedStationUuid by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(hasVideo, currentStationForAutoOpen?.stationUuid) {
+        val uuid = currentStationForAutoOpen?.stationUuid
+        if (uuid == null) {
+            lastAutoOpenedStationUuid = null
+        } else if (hasVideo && lastAutoOpenedStationUuid != uuid) {
+            lastAutoOpenedStationUuid = uuid
+            showNowPlaying = true
+        }
+    }
 
     BackHandler {
         viewModel.resetScreensaverTimer()
@@ -522,11 +546,15 @@ fun PhoneMainLayout(isPip: Boolean, showSplash: Boolean, viewModel: MainViewMode
     }
 }
 
+@UnstableApi
 @Composable
 fun PhonePipContent(viewModel: MainViewModel) {
     val station by viewModel.currentStation.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     val metadata by viewModel.mediaMetadata.collectAsState()
+    val hasVideo by viewModel.hasVideo.collectAsState()
+    val videoPlayer by viewModel.videoPlayer.collectAsState()
+    val carUxRestricted by viewModel.carUxRestricted.collectAsState()
 
     val current = station
     if (current == null) {
@@ -535,6 +563,17 @@ fun PhonePipContent(viewModel: MainViewModel) {
                 PhoneText("BILLAS RADIO", style = PhoneMaterialTheme.typography.titleSmall)
             }
         }
+        return
+    }
+
+    if (hasVideo && videoPlayer != null) {
+        VideoPlayerSurface(
+            player = videoPlayer,
+            useController = false,
+            showBuffering = false,
+            carUxRestricted = carUxRestricted,
+            modifier = Modifier.fillMaxSize()
+        )
         return
     }
 

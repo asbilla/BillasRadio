@@ -46,11 +46,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
@@ -64,6 +67,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.MusicVideo
@@ -78,6 +82,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TheaterComedy
+import androidx.compose.material.icons.filled.VideoFile
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -108,6 +113,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -216,11 +222,26 @@ fun TvMainLayout(isPip: Boolean, showSplash: Boolean, viewModel: MainViewModel) 
     }
 }
 
+@UnstableApi
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun PipContent(viewModel: MainViewModel) {
     val currentStation by viewModel.currentStation.collectAsState()
     val mediaMetadata by viewModel.mediaMetadata.collectAsState()
+    val hasVideo by viewModel.hasVideo.collectAsState()
+    val videoPlayer by viewModel.videoPlayer.collectAsState()
+    val carUxRestricted by viewModel.carUxRestricted.collectAsState()
+
+    if (currentStation != null && hasVideo && videoPlayer != null) {
+        VideoPlayerSurface(
+            player = videoPlayer,
+            useController = false,
+            showBuffering = false,
+            carUxRestricted = carUxRestricted,
+            modifier = Modifier.fillMaxSize()
+        )
+        return
+    }
 
     Box(
         modifier = Modifier
@@ -329,6 +350,9 @@ fun TvMainScreen(viewModel: MainViewModel) {
     val pendingImportStations by viewModel.pendingImportStations.collectAsState()
     val quitConfirmationEnabled by viewModel.quitConfirmationEnabled.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
+    val hasVideo by viewModel.hasVideo.collectAsState()
+    val videoPlayer by viewModel.videoPlayer.collectAsState()
+    val carUxRestricted by viewModel.carUxRestricted.collectAsState()
 
     val systemPickerUnavailable = stringResource(R.string.error_system_picker_unavailable)
     val allFilesAccessGranted = stringResource(R.string.error_all_files_access_granted)
@@ -355,6 +379,22 @@ fun TvMainScreen(viewModel: MainViewModel) {
     var genreToRemove by remember { mutableStateOf<String?>(null) }
     var isGenreDialogReady by remember { mutableStateOf(false) }
     var showExitDialog by remember { mutableStateOf(false) }
+    var showAddVideoDialog by remember { mutableStateOf(false) }
+    var showVideoOverlay by remember { mutableStateOf(false) }
+    var lastAutoOpenedVideoUuid by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(hasVideo, currentStation?.stationUuid) {
+        val uuid = currentStation?.stationUuid
+        if (uuid == null) {
+            lastAutoOpenedVideoUuid = null
+            showVideoOverlay = false
+        } else if (hasVideo && lastAutoOpenedVideoUuid != uuid) {
+            lastAutoOpenedVideoUuid = uuid
+            showVideoOverlay = true
+        } else if (!hasVideo) {
+            showVideoOverlay = false
+        }
+    }
 
     val drawerState = rememberDrawerState(initialValue = androidx.tv.material3.DrawerValue.Closed)
     val drawerFocusRequesters = remember { NavigationItem.entries.associateWith { FocusRequester() } }
@@ -365,7 +405,9 @@ fun TvMainScreen(viewModel: MainViewModel) {
     val drawerOpenedIntentionally = remember { mutableStateOf(false) }
 
     BackHandler {
-        if (isDrawerOpen) {
+        if (showVideoOverlay) {
+            showVideoOverlay = false
+        } else if (isDrawerOpen) {
             drawerState.setValue(androidx.tv.material3.DrawerValue.Closed)
         } else {
             when {
@@ -526,6 +568,15 @@ fun TvMainScreen(viewModel: MainViewModel) {
                             selectedBitrates = selectedBitrates,
                             onToggleFilter = { viewModel.toggleBitrateFilter(it) }
                         )
+                    } else if (selectedNavItem == NavigationItem.Favourites) {
+                        Button(
+                            onClick = { showAddVideoDialog = true },
+                            modifier = Modifier.testTag("tv_add_video_button")
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.add_video_stream))
+                        }
                     }
                 }
 
@@ -799,14 +850,47 @@ GenreGroupGrid(
                     playbackDuration = playbackDuration,
                     bufferedPosition = bufferedPosition,
                     isLive = isLive,
+                    hasVideo = hasVideo,
                     mediaMetadata = mediaMetadata,
                     audioFormat = audioFormat,
                     waveformType = waveformType,
                     onTogglePlay = { viewModel.togglePlayPause() },
                     onToggleFavorite = { viewModel.toggleFavorite(station) },
                     onNext = { viewModel.playNext() },
-                    onPrevious = { viewModel.playPrevious() }
+                    onPrevious = { viewModel.playPrevious() },
+                    onWatchVideo = { showVideoOverlay = true }
                 )
+            }
+        }
+
+        if (showVideoOverlay && hasVideo) {
+            val closeFocusRequester = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                try { closeFocusRequester.requestFocus() } catch (_: Exception) {}
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+            ) {
+                VideoPlayerSurface(
+                    player = videoPlayer,
+                    useController = true,
+                    carUxRestricted = carUxRestricted,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Button(
+                    onClick = { showVideoOverlay = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(24.dp)
+                        .focusRequester(closeFocusRequester)
+                        .testTag("tv_close_video_button")
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.close_desc))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.close_desc))
+                }
             }
         }
     }
@@ -1015,6 +1099,164 @@ GenreGroupGrid(
             }
         }
     }
+
+    if (showAddVideoDialog) {
+        TvAddVideoOrStreamDialog(
+            onDismiss = { showAddVideoDialog = false },
+            onAdd = { name, url, art, isLiveTv, playNow ->
+                viewModel.addCustomMediaItem(name, url, art, isLiveTv, playNow)
+                showAddVideoDialog = false
+            },
+            onPickerError = { msg -> viewModel.setError(msg) }
+        )
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun TvAddVideoOrStreamDialog(
+    onDismiss: () -> Unit,
+    onAdd: (name: String, url: String, artworkUrl: String, isLiveTv: Boolean, playImmediately: Boolean) -> Unit,
+    onPickerError: (String) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val pickerErrorMsg = stringResource(R.string.error_open_video_picker)
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var artworkUrl by remember { mutableStateOf("") }
+    var isLiveTv by remember { mutableStateOf(true) }
+
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            url = uri.toString()
+            if (name.isBlank()) {
+                name = resolvePickedFileDisplayName(context, uri) ?: "Video"
+            }
+            isLiveTv = false
+        }
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.width(560.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            colors = SurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ),
+            border = androidx.tv.material3.Border(
+                border = androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                shape = MaterialTheme.shapes.extraLarge
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(28.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.LiveTv, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.add_video_dialog_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.add_video_name_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("tv_add_media_name_input"),
+                    colors = TextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { newUrl ->
+                        url = newUrl
+                        if (newUrl.isNotBlank()) {
+                            isLiveTv = MediaUtils.isLikelyLiveStream(newUrl)
+                        }
+                    },
+                    label = { Text(stringResource(R.string.add_video_url_label)) },
+                    placeholder = { Text(stringResource(R.string.add_video_url_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("tv_add_media_url_input"),
+                    colors = TextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+                Button(
+                    onClick = {
+                        try {
+                            videoPickerLauncher.launch(arrayOf("video/*"))
+                        } catch (_: Exception) {
+                            onPickerError(pickerErrorMsg)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("tv_pick_video_file_button")
+                ) {
+                    Icon(Icons.Default.VideoFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.add_video_pick_file))
+                }
+                OutlinedTextField(
+                    value = artworkUrl,
+                    onValueChange = { artworkUrl = it },
+                    label = { Text(stringResource(R.string.add_video_artwork_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = TextFieldDefaults.colors(
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(stringResource(R.string.add_video_is_live_tv), style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = isLiveTv, onCheckedChange = { isLiveTv = it })
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    ) {
+                        Text(stringResource(R.string.cancel), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    }
+                    Button(
+                        onClick = { onAdd(name, url, artworkUrl, isLiveTv, true) },
+                        enabled = name.isNotBlank() && url.isNotBlank(),
+                        modifier = Modifier.weight(1f).testTag("tv_add_media_confirm_button")
+                    ) {
+                        Text(stringResource(R.string.add_video_add_and_play), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1149,9 +1391,20 @@ fun TvFavoritesList(
         lazyItemsIndexed(stations, key = { _, station -> station.stationUuid }) { index, station ->
             val isCurrent = currentStation?.stationUuid == station.stationUuid
             val subtitleParts = buildList {
+                if (MediaUtils.isVideoEntry(station)) {
+                    add(
+                        if (MediaUtils.isLikelyLiveStream(station.streamUrl, station.codec)) {
+                            stringResource(R.string.live_tv_badge)
+                        } else {
+                            stringResource(R.string.video_badge)
+                        }
+                    )
+                }
                 stationQualityLabel(station)?.let { add(it) }
                 val firstTag = station.tags.split(",").firstOrNull()?.trim().orEmpty()
-                if (firstTag.isNotEmpty()) add(firstTag)
+                if (firstTag.isNotEmpty() && !firstTag.equals("video", ignoreCase = true) && !firstTag.equals("live tv", ignoreCase = true)) {
+                    add(firstTag)
+                }
                 if (station.votes > 0) add("♥ ${station.votes}")
             }
             ListItem(
@@ -1980,13 +2233,15 @@ fun TvNowPlayingBar(
     playbackDuration: Long,
     bufferedPosition: Long,
     isLive: Boolean,
+    hasVideo: Boolean = false,
     mediaMetadata: androidx.media3.common.MediaMetadata?,
     audioFormat: androidx.media3.common.Format?,
     waveformType: com.billasradio.app.ui.viewmodel.WaveformType,
     onTogglePlay: () -> Unit,
     onToggleFavorite: () -> Unit,
     onNext: () -> Unit,
-    onPrevious: () -> Unit
+    onPrevious: () -> Unit,
+    onWatchVideo: () -> Unit = {}
 ) {
     Surface(
         modifier = Modifier
@@ -2094,6 +2349,14 @@ fun TvNowPlayingBar(
                     onClick = onToggleFavorite,
                     tint = if (isFavorite) MaterialTheme.colorScheme.primary else null
                 )
+
+                if (hasVideo) {
+                    TvPlayerButton(
+                        icon = Icons.Default.LiveTv,
+                        onClick = onWatchVideo,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
             
             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {

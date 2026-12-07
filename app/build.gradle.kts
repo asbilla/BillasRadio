@@ -98,6 +98,8 @@ android {
             enableSplit = false
         }
     }
+
+    useLibrary("android.car", false)
 }
 
 // Name APKs like billasradio.v1.13.5.apk, and keep app-debug.apk in sync for emulator installs.
@@ -161,6 +163,7 @@ dependencies {
     implementation(libs.media3.hls)
     implementation(libs.media3.dash)
     implementation(libs.media3.session)
+    implementation(libs.media3.ui)
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.guava)
     androidTestImplementation(platform(libs.androidx.compose.bom))

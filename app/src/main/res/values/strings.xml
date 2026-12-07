@@ -298,4 +298,25 @@
     <string name="action_previous">Previous</string>
     <string name="action_next">Next</string>
     <string name="action_play_pause">Play or pause</string>
+
+    <!-- Video / Live TV -->
+    <string name="add_video_stream">Add Live TV / Video</string>
+    <string name="add_video_stream_short">Add Video / TV</string>
+    <string name="add_video_dialog_title">Add Live TV or Video</string>
+    <string name="add_video_name_label">Title / Channel Name</string>
+    <string name="add_video_url_label">Stream or Video URL</string>
+    <string name="add_video_url_hint">https://example.com/live.m3u8 or pick a video file</string>
+    <string name="add_video_artwork_label">Artwork URL (optional)</string>
+    <string name="add_video_pick_file">Pick Video File</string>
+    <string name="add_video_is_live_tv">Live TV Stream</string>
+    <string name="add_video_add_and_play">Add &amp; Play</string>
+    <string name="add_video_save_only">Save</string>
+    <string name="video_badge">VIDEO</string>
+    <string name="live_tv_badge">LIVE TV</string>
+    <string name="video_fullscreen">Fullscreen</string>
+    <string name="video_exit_fullscreen">Exit fullscreen</string>
+    <string name="video_watch">Watch Video</string>
+    <string name="video_paused_driving">Video playback is paused while driving</string>
+    <string name="video_paused_driving_desc">Video will resume when parked</string>
+    <string name="error_open_video_picker">Could not open system video picker</string>
 </resources>

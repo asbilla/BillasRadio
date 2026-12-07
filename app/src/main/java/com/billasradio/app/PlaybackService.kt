@@ -55,8 +55,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.guava.future
@@ -68,9 +71,12 @@ enum class PlayerAction { Next, Previous }
 class PlaybackService : MediaLibraryService() {
 
     companion object {
-        /** The running service's player, used by the home-screen widget buttons. Null when the service is stopped. */
+        /** The running service's player, used by the home-screen widget buttons and video surface. Null when stopped. */
         @Volatile
         var activePlayer: Player? = null
+
+        private val _activePlayerFlow = MutableStateFlow<Player?>(null)
+        val activePlayerFlow: StateFlow<Player?> = _activePlayerFlow.asStateFlow()
 
         const val CMD_PLAY_STATION = "play_station"
         const val CMD_ICY_TITLE = "com.billasradio.app.ICY_TITLE"
@@ -279,7 +285,9 @@ class PlaybackService : MediaLibraryService() {
     @UnstableApi
     private class InterceptingPlayer(player: Player, private val service: PlaybackService) : ForwardingPlayer(player) {
         override fun isCommandAvailable(command: Int): Boolean {
-            if (command == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) return false
+            if (command == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) {
+                return if (isCurrentMediaItemLive) false else super.isCommandAvailable(command)
+            }
             if (command == Player.COMMAND_SEEK_TO_NEXT || 
                 command == Player.COMMAND_SEEK_TO_PREVIOUS ||
                 command == Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ||
@@ -287,13 +295,15 @@ class PlaybackService : MediaLibraryService() {
             return super.isCommandAvailable(command)
         }
         override fun getAvailableCommands(): Player.Commands {
-            return super.getAvailableCommands().buildUpon()
-                .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            val builder = super.getAvailableCommands().buildUpon()
                 .add(Player.COMMAND_SEEK_TO_NEXT)
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS)
                 .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
                 .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                .build()
+            if (isCurrentMediaItemLive) {
+                builder.remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            }
+            return builder.build()
         }
 
         override fun stop() {
@@ -409,6 +419,7 @@ class PlaybackService : MediaLibraryService() {
         player.repeatMode = Player.REPEAT_MODE_ALL
         SleepTimer.onExpire = { player.pause() }
         activePlayer = player
+        _activePlayerFlow.value = player
         
         player.addListener(object : Player.Listener {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -1561,10 +1572,17 @@ class PlaybackService : MediaLibraryService() {
         // artwork blobs in the playlist metadata.
         val appIconBytes = if (artworkUri == null && !forPlayback) getAppIconArtworkBytes() else null
 
-        val isHlsStream = isHls
-                || station.streamUrl.lowercase().let { it.endsWith(".m3u8") || it.endsWith(".m3u") }
-                || (station.codec?.contains("hls", ignoreCase = true) == true)
-        
+        val inferredMime = if (isHls) {
+            MimeTypes.APPLICATION_M3U8
+        } else {
+            MediaUtils.inferStreamMimeType(station.streamUrl, station.codec)
+        }
+        val mediaType = if (MediaUtils.isVideoEntry(station)) {
+            MediaMetadata.MEDIA_TYPE_VIDEO
+        } else {
+            MediaMetadata.MEDIA_TYPE_RADIO_STATION
+        }
+
         val stationJson = com.google.gson.Gson().toJson(station)
         val extras = Bundle().apply {
             putString("station_full_json", stationJson)
@@ -1580,7 +1598,7 @@ class PlaybackService : MediaLibraryService() {
         val metadataBuilder = MediaMetadata.Builder()
             .setIsBrowsable(false)
             .setIsPlayable(true)
-            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+            .setMediaType(mediaType)
             .setExtras(extras)
         if (artworkUri != null) {
             metadataBuilder.setArtworkUri(artworkUri)
@@ -1595,13 +1613,15 @@ class PlaybackService : MediaLibraryService() {
         val builder = MediaItem.Builder()
             .setMediaId(mediaId)
             .setUri(station.streamUrl)
-            .setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
+            .setMediaMetadata(metadataBuilder.build())
+        if (MediaUtils.isLikelyLiveStream(station.streamUrl, station.codec)) {
+            builder.setLiveConfiguration(MediaItem.LiveConfiguration.Builder()
                 .setMaxPlaybackSpeed(1.02f)
                 .setMinPlaybackSpeed(0.98f)
                 .build())
-            .setMediaMetadata(metadataBuilder.build())
-        if (isHlsStream) {
-            builder.setMimeType(MimeTypes.APPLICATION_M3U8)
+        }
+        if (inferredMime != null) {
+            builder.setMimeType(inferredMime)
         }
         return builder.build()
     }
@@ -1659,6 +1679,7 @@ class PlaybackService : MediaLibraryService() {
         retryJob = null
         SleepTimer.onExpire = null
         activePlayer = null
+        _activePlayerFlow.value = null
         AudioEffects.onChanged = null
         audioFx.release()
         mediaLibrarySession?.run {

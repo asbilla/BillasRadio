@@ -190,4 +190,64 @@ object MediaUtils {
         fun channel(value: Double) = ((value + m) * 255.0).toInt().coerceIn(0, 255)
         return String.format(java.util.Locale.US, "%02x%02x%02x", channel(r), channel(g), channel(b))
     }
+
+    private val videoExtensions = setOf(
+        ".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".3gp", ".flv", ".wmv", ".ts"
+    )
+    private val audioOnDemandExtensions = setOf(
+        ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".wav"
+    )
+
+    private fun cleanPathLower(url: String): String =
+        url.trim().substringBefore("?").substringBefore("#").lowercase()
+
+    fun isHlsStream(url: String, codec: String? = null): Boolean {
+        val clean = cleanPathLower(url)
+        return clean.endsWith(".m3u8") ||
+            clean.endsWith(".m3u") ||
+            (codec?.contains("hls", ignoreCase = true) == true)
+    }
+
+    fun isDashStream(url: String, codec: String? = null): Boolean {
+        val clean = cleanPathLower(url)
+        return clean.endsWith(".mpd") ||
+            (codec?.contains("dash", ignoreCase = true) == true)
+    }
+
+    fun isLocalMediaUri(url: String): Boolean {
+        val lower = url.trim().lowercase()
+        return lower.startsWith("content://") || lower.startsWith("file://")
+    }
+
+    fun isLikelyVideoFile(url: String): Boolean {
+        val clean = cleanPathLower(url)
+        return videoExtensions.any { clean.endsWith(it) } ||
+            url.trim().lowercase().startsWith("content://")
+    }
+
+    fun isLikelyLiveStream(url: String, codec: String? = null): Boolean {
+        val trimmed = url.trim()
+        if (isLocalMediaUri(trimmed)) return false
+        val clean = cleanPathLower(trimmed)
+        if (videoExtensions.any { clean.endsWith(it) }) return false
+        if (audioOnDemandExtensions.any { clean.endsWith(it) }) return false
+        return true
+    }
+
+    fun isVideoEntry(station: com.billasradio.app.data.model.Station): Boolean {
+        val tagsLower = station.tags.lowercase()
+        val codecLower = station.codec.orEmpty().lowercase()
+        val url = station.streamUrl
+        return tagsLower.contains("video") ||
+            tagsLower.contains("live tv") ||
+            tagsLower.contains("iptv") ||
+            codecLower == "video" ||
+            isLikelyVideoFile(url)
+    }
+
+    fun inferStreamMimeType(url: String, codec: String? = null): String? = when {
+        isHlsStream(url, codec) -> androidx.media3.common.MimeTypes.APPLICATION_M3U8
+        isDashStream(url, codec) -> androidx.media3.common.MimeTypes.APPLICATION_MPD
+        else -> null
+    }
 }

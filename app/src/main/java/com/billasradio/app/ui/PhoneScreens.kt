@@ -75,6 +75,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
@@ -86,6 +87,8 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
@@ -123,6 +126,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -131,6 +135,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -1105,7 +1110,7 @@ fun PhoneStationListScreen(
     }
 }
 
-/** Favourites list with custom ordering (long-press & drag) and per-station edit. */
+/** Favourites list with custom ordering (long-press & drag), per-station edit, and Add Live TV / Video. */
 @Composable
 fun PhoneFavoritesScreen(
     title: String,
@@ -1113,18 +1118,39 @@ fun PhoneFavoritesScreen(
     viewModel: MainViewModel
 ) {
     var stationToEdit by remember { mutableStateOf<Station?>(null) }
+    var showAddVideoDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         PhoneScreenHeader(
             title = title,
             subtitle = if (stations.isEmpty()) stringResource(R.string.favorites_reorder_hint)
-            else "${stationsSubtitle(viewModel, stations.size)} · ${stringResource(R.string.favorites_reorder_hint)}"
+            else "${stationsSubtitle(viewModel, stations.size)} · ${stringResource(R.string.favorites_reorder_hint)}",
+            trailing = {
+                FilledTonalButton(
+                    onClick = { showAddVideoDialog = true },
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.testTag("add_video_stream_button")
+                ) {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = stringResource(R.string.add_video_stream),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.add_video_stream_short),
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
         )
         Box(modifier = Modifier.weight(1f)) {
             PhoneFavoritesList(
                 stations = stations,
                 viewModel = viewModel,
-                onEdit = { stationToEdit = it }
+                onEdit = { stationToEdit = it },
+                onAddVideo = { showAddVideoDialog = true }
             )
         }
     }
@@ -1139,13 +1165,25 @@ fun PhoneFavoritesScreen(
             }
         )
     }
+
+    if (showAddVideoDialog) {
+        AddVideoOrStreamDialog(
+            onDismiss = { showAddVideoDialog = false },
+            onAdd = { name, url, art, isLiveTv, playNow ->
+                viewModel.addCustomMediaItem(name, url, art, isLiveTv, playNow)
+                showAddVideoDialog = false
+            },
+            onPickerError = { msg -> viewModel.setError(msg) }
+        )
+    }
 }
 
 @Composable
 private fun PhoneFavoritesList(
     stations: List<Station>,
     viewModel: MainViewModel,
-    onEdit: (Station) -> Unit
+    onEdit: (Station) -> Unit,
+    onAddVideo: () -> Unit
 ) {
     val currentStation by viewModel.currentStation.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
@@ -1159,7 +1197,12 @@ private fun PhoneFavoritesList(
     val colors = MaterialTheme.colorScheme
 
     if (stations.isEmpty()) {
-        PhoneEmptyState(icon = Icons.Default.Radio, message = stringResource(R.string.no_stations_found))
+        PhoneEmptyState(
+            icon = Icons.Default.Radio,
+            message = stringResource(R.string.no_stations_found),
+            actionLabel = stringResource(R.string.add_video_stream),
+            onAction = onAddVideo
+        )
         return
     }
 
@@ -1285,9 +1328,20 @@ private fun PhoneFavoritesList(
                                     )
                                 }
                                 val subtitleParts = buildList {
+                                    if (MediaUtils.isVideoEntry(station)) {
+                                        add(
+                                            if (MediaUtils.isLikelyLiveStream(station.streamUrl, station.codec)) {
+                                                stringResource(R.string.live_tv_badge)
+                                            } else {
+                                                stringResource(R.string.video_badge)
+                                            }
+                                        )
+                                    }
                                     stationQualityLabel(station)?.let { add(it) }
                                     val firstTag = station.tags.split(",").firstOrNull()?.trim().orEmpty()
-                                    if (firstTag.isNotEmpty()) add(firstTag)
+                                    if (firstTag.isNotEmpty() && !firstTag.equals("video", ignoreCase = true) && !firstTag.equals("live tv", ignoreCase = true)) {
+                                        add(firstTag)
+                                    }
                                     if (station.votes > 0) add("♥ ${compactCount(station.votes)}")
                                 }
                                 if (subtitleParts.isNotEmpty()) {
@@ -2903,6 +2957,7 @@ fun PhoneNowPlayingBar(viewModel: MainViewModel, onClick: () -> Unit = {}) {
     val bufferedPosition by viewModel.bufferedPosition.collectAsState()
     val isLive by viewModel.isLive.collectAsState()
     val audioFormat by viewModel.audioFormat.collectAsState()
+    val hasVideo by viewModel.hasVideo.collectAsState()
 
     currentStation?.let { station ->
         val shape = RoundedCornerShape(22.dp)
@@ -2980,9 +3035,16 @@ fun PhoneNowPlayingBar(viewModel: MainViewModel, onClick: () -> Unit = {}) {
                                 }
                             } ?: if (station.bitrate > 0) "${station.bitrate}k" else ""
 
-                            if (techInfo.isNotEmpty()) {
+                            val badgeText = when {
+                                hasVideo || MediaUtils.isVideoEntry(station) ->
+                                    if (isLive) stringResource(R.string.live_tv_badge) else stringResource(R.string.video_badge)
+                                techInfo.isNotEmpty() -> techInfo
+                                else -> ""
+                            }
+
+                            if (badgeText.isNotEmpty()) {
                                 Text(
-                                    text = "  ·  $techInfo",
+                                    text = "  ·  $badgeText",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.primary,
                                     maxLines = 1
@@ -3040,6 +3102,15 @@ fun PhoneNowPlayingScreen(
     val isLive by viewModel.isLive.collectAsState()
     val bufferedPosition by viewModel.bufferedPosition.collectAsState()
     val waveformType by viewModel.waveformType.collectAsState()
+    val hasVideo by viewModel.hasVideo.collectAsState()
+    val videoPlayer by viewModel.videoPlayer.collectAsState()
+    val videoAspectRatio by viewModel.videoAspectRatio.collectAsState()
+    val carUxRestricted by viewModel.carUxRestricted.collectAsState()
+    var isFullscreen by remember { mutableStateOf(false) }
+
+    LaunchedEffect(hasVideo) {
+        if (!hasVideo) isFullscreen = false
+    }
 
     currentStation?.let { station ->
         val isFavorite = favorites.contains(station.stationUuid)
@@ -3047,7 +3118,65 @@ fun PhoneNowPlayingScreen(
         // Drawn as a full-screen layer in the activity's own window rather than a Dialog:
         // the separate dialog window stopped delivering taps to the controls in landscape.
         // The opaque Surface also keeps taps from reaching the screen underneath.
-        BackHandler(onBack = onDismiss)
+        BackHandler(onBack = {
+            if (isFullscreen) isFullscreen = false else onDismiss()
+        })
+
+        if (hasVideo && isFullscreen) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = Color.Black
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VideoPlayerSurface(
+                        player = videoPlayer,
+                        useController = true,
+                        carUxRestricted = carUxRestricted,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            contentColor = Color.White
+                        ) {
+                            IconButton(
+                                onClick = { isFullscreen = false },
+                                modifier = Modifier.testTag("video_exit_fullscreen_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.FullscreenExit,
+                                    contentDescription = stringResource(R.string.video_exit_fullscreen)
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            contentColor = Color.White
+                        ) {
+                            IconButton(onClick = {
+                                isFullscreen = false
+                                onDismiss()
+                            }) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.close_desc)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            return@let
+        }
+
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
@@ -3071,6 +3200,10 @@ fun PhoneNowPlayingScreen(
                             audioFormat = audioFormat,
                             waveformType = waveformType,
                             showWaveform = maxHeight >= 300.dp,
+                            hasVideo = hasVideo,
+                            videoPlayer = videoPlayer,
+                            carUxRestricted = carUxRestricted,
+                            onToggleFullscreen = { isFullscreen = true },
                             onDismiss = onDismiss
                         )
                     } else {
@@ -3087,6 +3220,11 @@ fun PhoneNowPlayingScreen(
                             isLive = isLive,
                             audioFormat = audioFormat,
                             waveformType = waveformType,
+                            hasVideo = hasVideo,
+                            videoPlayer = videoPlayer,
+                            videoAspectRatio = videoAspectRatio,
+                            carUxRestricted = carUxRestricted,
+                            onToggleFullscreen = { isFullscreen = true },
                             onDismiss = onDismiss
                         )
                     }
@@ -3215,12 +3353,17 @@ private fun PlaybackProgressSection(
     bufferedPosition: Long,
     playbackDuration: Long,
     playbackTime: Long,
-    showBufferLabel: Boolean
+    showBufferLabel: Boolean,
+    onSeek: ((Long) -> Unit)? = null
 ) {
     val trackModifier = Modifier
         .fillMaxWidth()
         .height(4.dp)
         .clip(CircleShape)
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubPositionMs by remember { mutableStateOf(0L) }
+    val displayTime = if (isScrubbing) scrubPositionMs else playbackTime
+
     Column(modifier = Modifier.fillMaxWidth()) {
         if (isLive) {
             val progress = (bufferedPosition.toFloat() / MainViewModel.MAX_BUFFER_MS).coerceIn(0f, 1f)
@@ -3231,19 +3374,37 @@ private fun PlaybackProgressSection(
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
         } else if (playbackDuration > 0) {
-            LinearProgressIndicator(
-                progress = { (playbackTime.toFloat() / playbackDuration.toFloat()).coerceIn(0f, 1f) },
-                modifier = trackModifier,
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-            )
+            if (onSeek != null) {
+                Slider(
+                    value = displayTime.coerceIn(0L, playbackDuration).toFloat(),
+                    onValueChange = { value ->
+                        isScrubbing = true
+                        scrubPositionMs = value.toLong()
+                    },
+                    onValueChangeFinished = {
+                        onSeek(scrubPositionMs)
+                        isScrubbing = false
+                    },
+                    valueRange = 0f..playbackDuration.toFloat().coerceAtLeast(1f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("playback_seek_slider")
+                )
+            } else {
+                LinearProgressIndicator(
+                    progress = { (playbackTime.toFloat() / playbackDuration.toFloat()).coerceIn(0f, 1f) },
+                    modifier = trackModifier,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+            }
         }
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PlaybackTimeLabel(playbackTime)
+            PlaybackTimeLabel(displayTime)
             Spacer(modifier = Modifier.weight(1f))
             if (isLive && showBufferLabel) {
                 Text(
@@ -3251,6 +3412,8 @@ private fun PlaybackProgressSection(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            } else if (!isLive && playbackDuration > 0) {
+                PlaybackTimeLabel(playbackDuration)
             }
         }
     }
@@ -3331,6 +3494,11 @@ private fun NowPlayingFullContent(
     isLive: Boolean,
     audioFormat: Format?,
     waveformType: com.billasradio.app.ui.viewmodel.WaveformType,
+    hasVideo: Boolean,
+    videoPlayer: androidx.media3.common.Player?,
+    videoAspectRatio: Float,
+    carUxRestricted: Boolean,
+    onToggleFullscreen: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Column(
@@ -3367,24 +3535,63 @@ private fun NowPlayingFullContent(
 
         Spacer(modifier = Modifier.weight(1f))
 
-        val artShape = RoundedCornerShape(32.dp)
-        StationArtwork(
-            model = artworkModel,
-            modifier = Modifier
-                .widthIn(max = 300.dp)
-                .fillMaxWidth(0.72f)
-                .aspectRatio(1f)
-                .shadow(
-                    elevation = 28.dp,
-                    shape = artShape,
-                    ambientColor = MaterialTheme.colorScheme.primary,
-                    spotColor = MaterialTheme.colorScheme.primary
-                ),
-            shape = artShape,
-            contentPadding = 28.dp
-        )
+        if (hasVideo) {
+            val videoShape = RoundedCornerShape(20.dp)
+            Surface(
+                shape = videoShape,
+                color = Color.Black,
+                shadowElevation = 18.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(videoAspectRatio.coerceIn(1.2f, 2.2f))
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VideoPlayerSurface(
+                        player = videoPlayer,
+                        useController = true,
+                        carUxRestricted = carUxRestricted,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
+                        contentColor = Color.White,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                    ) {
+                        IconButton(
+                            onClick = onToggleFullscreen,
+                            modifier = Modifier.testTag("video_fullscreen_button")
+                        ) {
+                            Icon(
+                                Icons.Default.Fullscreen,
+                                contentDescription = stringResource(R.string.video_fullscreen)
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            val artShape = RoundedCornerShape(32.dp)
+            StationArtwork(
+                model = artworkModel,
+                modifier = Modifier
+                    .widthIn(max = 300.dp)
+                    .fillMaxWidth(0.72f)
+                    .aspectRatio(1f)
+                    .shadow(
+                        elevation = 28.dp,
+                        shape = artShape,
+                        ambientColor = MaterialTheme.colorScheme.primary,
+                        spotColor = MaterialTheme.colorScheme.primary
+                    ),
+                shape = artShape,
+                contentPadding = 28.dp
+            )
+        }
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(if (hasVideo) 20.dp else 32.dp))
 
         Text(
             text = buildTitleText(mediaMetadata, station),
@@ -3408,8 +3615,10 @@ private fun NowPlayingFullContent(
         Spacer(modifier = Modifier.height(14.dp))
         NowPlayingInfoPills(isLive = isLive, audioFormat = audioFormat, station = station)
 
-        Spacer(modifier = Modifier.height(24.dp))
-        WaveformAnalyzer(isPlaying = isPlaying, type = waveformType)
+        if (!hasVideo) {
+            Spacer(modifier = Modifier.height(24.dp))
+            WaveformAnalyzer(isPlaying = isPlaying, type = waveformType)
+        }
         Spacer(modifier = Modifier.weight(1f))
 
         PlaybackProgressSection(
@@ -3417,7 +3626,8 @@ private fun NowPlayingFullContent(
             bufferedPosition = bufferedPosition,
             playbackDuration = playbackDuration,
             playbackTime = playbackTime,
-            showBufferLabel = true
+            showBufferLabel = true,
+            onSeek = if (!isLive && playbackDuration > 0) { pos -> viewModel.seekTo(pos) } else null
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -3442,6 +3652,10 @@ private fun NowPlayingCompactContent(
     audioFormat: Format?,
     waveformType: com.billasradio.app.ui.viewmodel.WaveformType,
     showWaveform: Boolean,
+    hasVideo: Boolean,
+    videoPlayer: androidx.media3.common.Player?,
+    carUxRestricted: Boolean,
+    onToggleFullscreen: () -> Unit,
     onDismiss: () -> Unit
 ) {
     Box(
@@ -3455,28 +3669,67 @@ private fun NowPlayingCompactContent(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val artShape = RoundedCornerShape(28.dp)
-            StationArtwork(
-                model = artworkModel,
-                modifier = Modifier
-                    .heightIn(max = 280.dp)
-                    .fillMaxHeight(0.8f)
-                    .aspectRatio(1f, matchHeightConstraintsFirst = true)
-                    .shadow(
-                        elevation = 24.dp,
-                        shape = artShape,
-                        ambientColor = MaterialTheme.colorScheme.primary,
-                        spotColor = MaterialTheme.colorScheme.primary
-                    ),
-                shape = artShape,
-                contentPadding = 22.dp
-            )
+            if (hasVideo) {
+                val videoShape = RoundedCornerShape(20.dp)
+                Surface(
+                    shape = videoShape,
+                    color = Color.Black,
+                    shadowElevation = 16.dp,
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .fillMaxHeight(0.9f)
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VideoPlayerSurface(
+                            player = videoPlayer,
+                            useController = true,
+                            carUxRestricted = carUxRestricted,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.55f),
+                            contentColor = Color.White,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        ) {
+                            IconButton(
+                                onClick = onToggleFullscreen,
+                                modifier = Modifier.testTag("video_fullscreen_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.Fullscreen,
+                                    contentDescription = stringResource(R.string.video_fullscreen)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val artShape = RoundedCornerShape(28.dp)
+                StationArtwork(
+                    model = artworkModel,
+                    modifier = Modifier
+                        .heightIn(max = 280.dp)
+                        .fillMaxHeight(0.8f)
+                        .aspectRatio(1f, matchHeightConstraintsFirst = true)
+                        .shadow(
+                            elevation = 24.dp,
+                            shape = artShape,
+                            ambientColor = MaterialTheme.colorScheme.primary,
+                            spotColor = MaterialTheme.colorScheme.primary
+                        ),
+                    shape = artShape,
+                    contentPadding = 22.dp
+                )
+            }
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .padding(start = 32.dp, end = 8.dp),
+                    .padding(start = if (hasVideo) 20.dp else 32.dp, end = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -3520,7 +3773,7 @@ private fun NowPlayingCompactContent(
                     Spacer(modifier = Modifier.height(10.dp))
                     NowPlayingInfoPills(isLive = isLive, audioFormat = audioFormat, station = station)
 
-                    if (showWaveform) {
+                    if (showWaveform && !hasVideo) {
                         // Measured after the text, so the analyzer takes whatever height is left
                         // (up to a cap) and spans the column width instead of a fixed tiny box.
                         BoxWithConstraints(
@@ -3553,7 +3806,8 @@ private fun NowPlayingCompactContent(
                     bufferedPosition = bufferedPosition,
                     playbackDuration = playbackDuration,
                     playbackTime = playbackTime,
-                    showBufferLabel = false
+                    showBufferLabel = false,
+                    onSeek = if (!isLive && playbackDuration > 0) { pos -> viewModel.seekTo(pos) } else null
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
