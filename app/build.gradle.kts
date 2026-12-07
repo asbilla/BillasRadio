@@ -60,6 +60,12 @@ android {
                 keyPassword = providers.gradleProperty("BILLAS_RADIO_KEY_PASSWORD").orNull
             }
         }
+        create("debugConfig") {
+            storeFile = file("${rootDir}/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -74,6 +80,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            signingConfig = signingConfigs.getByName("debugConfig")
         }
     }
     compileOptions {
@@ -85,10 +92,6 @@ android {
         buildConfig = true
     }
 
-    // Name APKs like billasradio.v1.11.5.apk (no -debug suffix)
-    base {
-        archivesName.set("billasradio.v$resolvedVersionName")
-    }
     bundle {
         language {
             // The app has an in-app language switcher; locale splits would hide languages.
@@ -97,11 +100,13 @@ android {
     }
 }
 
-// Ensure APK output name has no build-type suffix.
+// Keep debug APK as app-debug.apk; name release APKs like billasradio.v1.11.5.apk.
 androidComponents {
     onVariants { variant ->
-        variant.outputs.forEach { output ->
-            output.outputFileName.set("billasradio.v$resolvedVersionName.apk")
+        if (variant.buildType == "release") {
+            variant.outputs.forEach { output ->
+                output.outputFileName.set("billasradio.v$resolvedVersionName.apk")
+            }
         }
     }
 }
