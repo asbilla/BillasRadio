@@ -100,12 +100,25 @@ android {
     }
 }
 
-// Keep debug APK as app-debug.apk; name release APKs like billasradio.v1.11.5.apk.
+// Name APKs like billasradio.v1.13.5.apk, and keep app-debug.apk in sync for emulator installs.
 androidComponents {
     onVariants { variant ->
-        if (variant.buildType == "release") {
-            variant.outputs.forEach { output ->
-                output.outputFileName.set("billasradio.v$resolvedVersionName.apk")
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("billasradio.v$resolvedVersionName.apk")
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "assembleDebug") {
+        val apkDirProvider = layout.buildDirectory.dir("outputs/apk/debug")
+        val apkFileName = "billasradio.v$resolvedVersionName.apk"
+        doLast {
+            val apkDir = apkDirProvider.get().asFile
+            val namedApk = apkDir.resolve(apkFileName)
+            val defaultApk = apkDir.resolve("app-debug.apk")
+            if (namedApk.exists()) {
+                namedApk.copyTo(defaultApk, overwrite = true)
             }
         }
     }

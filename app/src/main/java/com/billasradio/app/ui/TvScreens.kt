@@ -41,6 +41,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -606,7 +607,7 @@ GenreGroupGrid(
                             }
                             NavigationItem.Favourites -> {
                                 key("favorite_stations") {
-                                    StationGrid(stations, viewModel) { stationToFavorite = it }
+                                    TvFavoritesList(stations, viewModel) { stationToFavorite = it }
                                 }
                             }
                             NavigationItem.Search -> {
@@ -1117,6 +1118,81 @@ fun StationGrid(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun TvFavoritesList(
+    stations: List<Station>,
+    viewModel: MainViewModel,
+    autoFocus: Boolean = true,
+    onLongClick: (Station) -> Unit = {}
+) {
+    val currentStation by viewModel.currentStation.collectAsState()
+    val focusRequester = remember { FocusRequester() }
+    val context = LocalContext.current
+    val isTv = (context as? MainActivity)?.isTv() == true
+
+    LaunchedEffect(autoFocus, stations.isNotEmpty()) {
+        if (isTv && autoFocus) {
+            try { focusRequester.requestFocus() } catch (_: Exception) {}
+        }
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(start = 12.dp, end = if (isTv) 32.dp else 12.dp, top = 16.dp, bottom = 140.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        lazyItemsIndexed(stations, key = { _, station -> station.stationUuid }) { index, station ->
+            val isCurrent = currentStation?.stationUuid == station.stationUuid
+            val subtitleParts = buildList {
+                stationQualityLabel(station)?.let { add(it) }
+                val firstTag = station.tags.split(",").firstOrNull()?.trim().orEmpty()
+                if (firstTag.isNotEmpty()) add(firstTag)
+                if (station.votes > 0) add("♥ ${station.votes}")
+            }
+            ListItem(
+                selected = isCurrent,
+                onClick = { viewModel.playStation(station, stations) },
+                onLongClick = { onLongClick(station) },
+                modifier = if (isTv && index == 0) Modifier.focusRequester(focusRequester) else Modifier,
+                leadingContent = {
+                    StationArtwork(
+                        model = MediaUtils.getStationArtworkUrl(station.favicon, station.countryCode),
+                        modifier = Modifier.size(44.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = 4.dp
+                    )
+                },
+                headlineContent = {
+                    Text(
+                        text = station.name,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                    )
+                },
+                supportingContent = if (subtitleParts.isNotEmpty()) {
+                    {
+                        Text(
+                            text = subtitleParts.joinToString(" · "),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else null,
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (isCurrent) {
+                            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
+                        Icon(Icons.Default.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            )
         }
     }
 }

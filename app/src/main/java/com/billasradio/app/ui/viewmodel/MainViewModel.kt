@@ -167,6 +167,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         const val MAX_BUFFER_MS = 60_000L
+        const val DEFAULT_REMOTE_PLAYLIST_URL = "https://billas.com.au/punjabi-radios.m3u"
     }
 
     private val _isLoading = MutableStateFlow(false)
@@ -325,6 +326,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     } ?: WaveformType.Classic)
     val waveformType: StateFlow<WaveformType> = _waveformType
 
+    private fun loadOrInitRemotePlaylistUrl(): String {
+        val saved = prefs.getString("remote_playlist_url", null)?.trim().orEmpty()
+        if (saved.isNotBlank()) return saved
+        prefs.edit().putString("remote_playlist_url", DEFAULT_REMOTE_PLAYLIST_URL).apply()
+        return DEFAULT_REMOTE_PLAYLIST_URL
+    }
+
+    private val _remotePlaylistUrl = MutableStateFlow(loadOrInitRemotePlaylistUrl())
+    val remotePlaylistUrlFlow: StateFlow<String> = _remotePlaylistUrl
+
     private var lastInteractionTime = System.currentTimeMillis()
     private var consecutiveErrors = 0
     private var searchJob: kotlinx.coroutines.Job? = null
@@ -429,7 +440,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         startScreensaverTimer()
         refreshFavoriteStations()
         refreshRecentStations()
-        
+        seedDefaultPlaylistIfNeeded()
+
         viewModelScope.launch {
             val isFirstRun = _lastDbUpdate.value == 0L
             checkAutoUpdate()
@@ -877,15 +889,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun remotePlaylistPrefs() =
-        getApplication<Application>().getSharedPreferences("billas_radio_prefs", Context.MODE_PRIVATE)
+    fun remotePlaylistUrl(): String = _remotePlaylistUrl.value
 
-    fun remotePlaylistUrl(): String = remotePlaylistPrefs().getString("remote_playlist_url", "").orEmpty()
+    private fun seedDefaultPlaylistIfNeeded() {
+        val url = loadOrInitRemotePlaylistUrl()
+        _remotePlaylistUrl.value = url
+        if (prefs.getBoolean("default_playlist_seeded", false)) return
+        if (_favoriteStations.value.isNotEmpty()) {
+            prefs.edit().putBoolean("default_playlist_seeded", true).apply()
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val stations = withContext(Dispatchers.IO) { fetchRemotePlaylist(url) }
+                if (stations.isNotEmpty()) {
+                    mergeImportedStations(stations)
+                    prefs.edit().putBoolean("default_playlist_seeded", true).apply()
+                }
+            } catch (_: Exception) {
+                // Keep default_playlist_seeded = false so it retries next launch if offline
+            }
+        }
+    }
 
     /** Downloads a playlist (M3U, PLS or JSON) from [url] and asks the user to replace or merge favorites. */
     fun importPlaylistFromUrl(url: String) {
         val trimmed = url.trim()
-        remotePlaylistPrefs().edit().putString("remote_playlist_url", trimmed).apply()
+        prefs.edit().putString("remote_playlist_url", trimmed).apply()
+        _remotePlaylistUrl.value = trimmed
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -1134,7 +1165,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val name = if (currentName.isNotEmpty()) currentName else url.substringAfterLast("/").substringBefore("?")
                     
                     importedStations.add(Station(
-                        stationUuid = if (currentUuid.isNotEmpty()) currentUuid else java.util.UUID.randomUUID().toString(),
+                        stationUuid = if (currentUuid.isNotEmpty()) currentUuid else java.util.UUID.nameUUIDFromBytes("$name|$url".toByteArray()).toString(),
                         name = name,
                         url = url,
                         favicon = currentFavicon,
@@ -1171,6 +1202,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _favoriteStations.value = currentStationList
         saveFavoritesToPrefs(currentFavorites, currentStationList)
         if (_selectedNavItem.value == NavigationItem.Favourites) {
+            _allStations.value = currentStationList
             _stations.value = currentStationList
         }
         refreshFavoriteStations()

@@ -65,6 +65,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed as lazyItemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Edit
@@ -1119,7 +1121,7 @@ fun PhoneFavoritesScreen(
             else "${stationsSubtitle(viewModel, stations.size)} · ${stringResource(R.string.favorites_reorder_hint)}"
         )
         Box(modifier = Modifier.weight(1f)) {
-            PhoneFavoritesGrid(
+            PhoneFavoritesList(
                 stations = stations,
                 viewModel = viewModel,
                 onEdit = { stationToEdit = it }
@@ -1140,88 +1142,184 @@ fun PhoneFavoritesScreen(
 }
 
 @Composable
-private fun PhoneFavoritesGrid(
+private fun PhoneFavoritesList(
     stations: List<Station>,
     viewModel: MainViewModel,
     onEdit: (Station) -> Unit
 ) {
-    val favorites by viewModel.favorites.collectAsState()
     val currentStation by viewModel.currentStation.collectAsState()
     val isPlaying by viewModel.isPlaying.collectAsState()
     var draggingUuid by remember { mutableStateOf<String?>(null) }
-    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragOffsetY by remember { mutableStateOf(0f) }
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val dragStepX = with(density) { (156.dp + 12.dp).toPx() }
-    val dragStepY = with(density) { (196.dp + 12.dp).toPx() }
+    val rowHeight = 72.dp
+    val rowGap = 8.dp
+    val itemStepPx = with(density) { (rowHeight + rowGap).toPx() }
     val stationsState by rememberUpdatedState(stations)
+    val colors = MaterialTheme.colorScheme
 
     if (stations.isEmpty()) {
         PhoneEmptyState(icon = Icons.Default.Radio, message = stringResource(R.string.no_stations_found))
         return
     }
 
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 156.dp),
+    LazyColumn(
         contentPadding = GridPadding,
         modifier = Modifier.fillMaxSize(),
-        horizontalArrangement = Arrangement.spacedBy(GridGap),
-        verticalArrangement = Arrangement.spacedBy(GridGap)
+        verticalArrangement = Arrangement.spacedBy(rowGap)
     ) {
-        itemsIndexed(stations, key = { _, station -> station.stationUuid }) { _, station ->
+        lazyItemsIndexed(stations, key = { _, station -> station.stationUuid }) { _, station ->
             val isDragging = draggingUuid == station.stationUuid
             val isCurrent = currentStation?.stationUuid == station.stationUuid
+            val showReorderHighlight = draggingUuid != null && !isCurrent
+            val shape = RoundedCornerShape(16.dp)
             Box(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .zIndex(if (isDragging) 1f else 0f)
                     .graphicsLayer {
                         if (isDragging) {
-                            translationX = dragOffset.x
-                            translationY = dragOffset.y
-                            scaleX = 1.03f
-                            scaleY = 1.03f
+                            translationY = dragOffsetY
+                            scaleX = 1.02f
+                            scaleY = 1.02f
                             shadowElevation = 18f
                         }
                     }
-                    // Long-press a card to pick it up, then drag to reorder. All cards show edit while reordering.
+                    // Long-press a row to pick it up, then drag vertically to reorder.
                     .pointerInput(station.stationUuid) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = {
                                 draggingUuid = station.stationUuid
-                                dragOffset = Offset.Zero
+                                dragOffsetY = 0f
                             },
-                            onDragEnd = { draggingUuid = null; dragOffset = Offset.Zero },
-                            onDragCancel = { draggingUuid = null; dragOffset = Offset.Zero },
+                            onDragEnd = { draggingUuid = null; dragOffsetY = 0f },
+                            onDragCancel = { draggingUuid = null; dragOffsetY = 0f },
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                dragOffset += dragAmount
+                                dragOffsetY += dragAmount.y
                                 val list = stationsState
                                 val currentIndex = list.indexOfFirst { it.stationUuid == station.stationUuid }
                                 if (currentIndex < 0) return@detectDragGesturesAfterLongPress
-                                val cols = ((size.width + dragStepX) / dragStepX).toInt().coerceAtLeast(1)
-                                val moveX = (dragOffset.x / dragStepX).roundToIntCompat()
-                                val moveY = (dragOffset.y / dragStepY).roundToIntCompat()
-                                val target = (currentIndex + moveY * cols + moveX).coerceIn(0, list.lastIndex)
+                                val moveY = (dragOffsetY / itemStepPx).roundToIntCompat()
+                                val target = (currentIndex + moveY).coerceIn(0, list.lastIndex)
                                 if (target != currentIndex) {
                                     viewModel.moveFavorite(station.stationUuid, list[target].stationUuid)
-                                    dragOffset = Offset(
-                                        dragOffset.x - (target % cols - currentIndex % cols) * dragStepX,
-                                        dragOffset.y - (target / cols - currentIndex / cols) * dragStepY
-                                    )
+                                    dragOffsetY -= (target - currentIndex) * itemStepPx
                                 }
                             }
                         )
                     }
             ) {
-                PhoneStationCard(
-                    station = station,
-                    isFavorite = favorites.contains(station.stationUuid),
-                    isCurrent = isCurrent,
-                    onClick = { if (draggingUuid == null) viewModel.playStation(station, stationsState) },
-                    onLongClick = { /* long-press is used for drag/reorder */ },
-                    isPlaying = isCurrent && isPlaying,
-                    onEditClick = { onEdit(station) },
-                    editHighlight = draggingUuid != null
-                )
+                Surface(
+                    shape = shape,
+                    color = if (isCurrent) colors.primaryContainer.copy(alpha = 0.6f) else colors.surfaceContainer,
+                    border = BorderStroke(
+                        width = if (isCurrent || showReorderHighlight) 1.5.dp else 1.dp,
+                        color = when {
+                            isCurrent -> colors.primary.copy(alpha = 0.85f)
+                            showReorderHighlight -> colors.primary.copy(alpha = 0.55f)
+                            else -> colors.outlineVariant.copy(alpha = 0.45f)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(rowHeight)
+                        .clip(shape)
+                        .clickable { if (draggingUuid == null) viewModel.playStation(station, stationsState) }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 10.dp, end = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.size(50.dp)) {
+                            StationArtwork(
+                                model = MediaUtils.getStationArtworkUrl(station.favicon, station.countryCode),
+                                modifier = Modifier.fillMaxSize(),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = 6.dp
+                            )
+                            if (isCurrent) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(2.dp)
+                                        .size(20.dp)
+                                        .background(colors.primary, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    MiniEqualizer(
+                                        isPlaying = isPlaying,
+                                        modifier = Modifier.size(width = 10.dp, height = 10.dp),
+                                        color = colors.onPrimary
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = station.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (isCurrent) colors.primary else colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val code = station.countryCode?.trim()?.lowercase()
+                                if (!code.isNullOrEmpty() && code.length == 2) {
+                                    AsyncImage(
+                                        model = "https://flagcdn.com/w80/$code.png",
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .size(width = 16.dp, height = 11.dp)
+                                            .clip(RoundedCornerShape(2.dp)),
+                                        contentScale = ContentScale.Crop
+                                    )
+                                }
+                                val subtitleParts = buildList {
+                                    stationQualityLabel(station)?.let { add(it) }
+                                    val firstTag = station.tags.split(",").firstOrNull()?.trim().orEmpty()
+                                    if (firstTag.isNotEmpty()) add(firstTag)
+                                    if (station.votes > 0) add("♥ ${compactCount(station.votes)}")
+                                }
+                                if (subtitleParts.isNotEmpty()) {
+                                    Text(
+                                        text = subtitleParts.joinToString(" · "),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isCurrent) colors.primary else colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        IconButton(onClick = { onEdit(station) }) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.edit_station_title),
+                                modifier = Modifier.size(18.dp),
+                                tint = if (draggingUuid != null) colors.primary else colors.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            Icons.Default.DragHandle,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(20.dp),
+                            tint = colors.onSurfaceVariant.copy(alpha = 0.45f)
+                        )
+                    }
+                }
             }
         }
     }
@@ -2268,16 +2366,17 @@ fun PhoneSettingsMain(
                     showDivider = true,
                     onClick = { onImportPlaylist() }
                 )
+                val currentRemoteUrl by viewModel.remotePlaylistUrlFlow.collectAsState()
                 PhoneSettingsRow(
                     title = stringResource(R.string.data_remote_url),
-                    subtitle = viewModel.remotePlaylistUrl().ifBlank { stringResource(R.string.data_remote_url_none) },
+                    subtitle = currentRemoteUrl.ifBlank { stringResource(R.string.data_remote_url_none) },
                     icon = Icons.Default.Link,
                     showDivider = true,
                     onClick = { showRemoteUrlDialog = true },
                     trailing = { SettingsChevron() }
                 )
                 if (showRemoteUrlDialog) {
-                    var remoteUrlInput by remember { mutableStateOf(viewModel.remotePlaylistUrl()) }
+                    var remoteUrlInput by remember(currentRemoteUrl) { mutableStateOf(currentRemoteUrl) }
                     AlertDialog(
                         onDismissRequest = { showRemoteUrlDialog = false },
                         title = { Text(stringResource(R.string.data_remote_url)) },
