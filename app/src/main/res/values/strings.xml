@@ -1,0 +1,301 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Billas Radio</string>
+    <string name="settings_normalize">Normalize Volume</string>
+    <string name="settings_normalize_desc">Evens out loud and quiet stations</string>
+    <string name="settings_equalizer">Equalizer</string>
+    <string name="settings_sleep_timer">Sleep Timer</string>
+    <string name="settings_off">Off</string>
+    <string name="sleep_timer_active_fmt">Stops in %1$d min</string>
+    <string name="sleep_timer_minutes_fmt">%1$d minutes</string>
+    <string name="data_remote_url">Remote Playlist URL</string>
+    <string name="data_remote_url_desc">Import stations from a link to an M3U, PLS or JSON playlist, for example https://example.com/list.m3u</string>
+    <string name="data_remote_url_hint">https://example.com/list.m3u</string>
+    <string name="data_remote_url_none">Not set</string>
+    <string name="data_remote_url_import">Import</string>
+    <string name="nav_podcasts">Podcasts</string>
+    <string name="podcast_tab_search">Search</string>
+    <string name="podcast_tab_library">Library</string>
+    <string name="podcast_search_hint">Search podcasts</string>
+    <string name="podcast_follow">Follow</string>
+    <string name="podcast_following">Following</string>
+    <string name="podcast_continue_listening">Continue Listening</string>
+    <string name="podcast_downloads">Downloads</string>
+    <string name="podcast_none_following">You are not following any podcasts yet</string>
+    <string name="podcast_loading">Loading episodes…</string>
+    <string name="podcast_no_episodes">No episodes found</string>
+    <string name="podcast_play">Play</string>
+    <string name="podcast_resume">Resume</string>
+    <string name="podcast_download">Download</string>
+    <string name="podcast_downloading">Downloading…</string>
+    <string name="podcast_delete_download">Delete download</string>
+    <string name="podcast_offline">Offline</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_popular">Popular</string>
+    <string name="nav_recent">Recent</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_genres">Genres</string>
+    <string name="nav_countries">Countries</string>
+    <string name="nav_favourites">Favourites</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_exit">Exit</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_language">Application Language</string>
+    <string name="settings_interface">Interface</string>
+    <string name="settings_theme">Application Theme</string>
+    <string name="settings_home_genres">Home Screen Curation</string>
+    <string name="settings_quit_confirmation">Quit Confirmation</string>
+    <string name="settings_playback">Playback</string>
+    <string name="settings_waveform">Waveform Analyzer</string>
+    <string name="settings_waveform_desc">Select visualization style</string>
+    <string name="settings_screensaver">Ambient &amp; Screensaver</string>
+    <string name="settings_audio_passthrough">Audio Passthrough</string>
+    <string name="settings_resume_last">Resume Last Station</string>
+    <string name="settings_startup_category">Default Startup Category</string>
+    <string name="settings_database">Database</string>
+    <string name="database_smart_filter">Smart Filter</string>
+    <string name="database_min_tags">Min Tag Station Count</string>
+    <string name="database_sync">Background Sync</string>
+    <string name="database_refresh">Force Refresh</string>
+    <string name="data_management">Backup &amp; Sync</string>
+    <string name="data_backup">Backup Favourites</string>
+    <string name="data_restore">Restore Favourites</string>
+    <string name="data_permissions">Grant Storage Permissions</string>
+    <string name="yes">YES</string>
+    <string name="no">NO</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="search_hint">Search stations…</string>
+    <string name="voice_search">Voice search</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_unavailable">Voice search is not available on this device</string>
+    <string name="voice_permission_denied">Microphone permission is needed for voice search</string>
+    <string name="voice_error">Voice search failed. Please try again</string>
+    <string name="settings_theme_desc">Change the app visual theme</string>
+    <string name="settings_language_desc">Select application language</string>
+    <string name="settings_home_genres_desc">Customize genres shown on home tab</string>
+    <string name="settings_startup_category_desc">Category shown on app launch</string>
+    <string name="settings_quit_confirmation_desc">Ask before exiting the app</string>
+    <string name="settings_screensaver_desc">Configure ambient display &amp; screensaver</string>
+    <string name="settings_audio_passthrough_desc">Bypass Android resampler</string>
+    <string name="settings_resume_last_desc">Auto-play last station on startup</string>
+    <string name="database_smart_filter_desc">Hide stations with connection issues</string>
+    <string name="database_min_tags_desc">Hide tags with fewer stations</string>
+    <string name="database_sync_desc">Automatic database update frequency</string>
+    <string name="database_refresh_desc">Force immediate refresh from server</string>
+    <string name="data_backup_desc">Export favorites to a file</string>
+    <string name="data_restore_desc">Import favorites from a file</string>
+    <string name="data_permissions_desc">Required for file management</string>
+    <string name="exit_title">Exit The Application?</string>
+    <string name="fav_add_title">Add to Favourites?</string>
+    <string name="fav_remove_title">Remove from Favourites?</string>
+    <string name="fav_add">ADD</string>
+    <string name="fav_remove">REMOVE</string>
+    <string name="fav_add_full">ADD TO FAVOURITES</string>
+    <string name="fav_remove_full">REMOVE FROM FAVOURITES</string>
+    <string name="restore_title">Restore Favourites</string>
+    <string name="restore_found">Found %d stations.</string>
+    <string name="restore_choose_action">Choose action:</string>
+    <string name="restore_add_current">Add to current favorites</string>
+    <string name="restore_replace_all">Replace all favorites</string>
+    <string name="restore_confirm_title">Are you sure?</string>
+    <string name="restore_confirm_body">This will delete all current favorites and replace them with the ones from the file.</string>
+    <string name="restore_replace_btn">REPLACE</string>
+    <string name="restore_yes_replace">YES, REPLACE</string>
+    <string name="home_add_title_country">Add Country To Home?</string>
+    <string name="home_add_title_genre">Add Genre To Home?</string>
+    <string name="home_remove_title_country">Remove Country From Home?</string>
+    <string name="home_remove_title_genre">Remove Genre From Home?</string>
+    <string name="home_add_to_home">Add to Home Tab?</string>
+    <string name="back_desc">Back</string>
+    <string name="close_desc">Close</string>
+    <string name="play_desc">Play</string>
+    <string name="pause_desc">Pause</string>
+    <string name="previous_desc">Previous</string>
+    <string name="next_desc">Next</string>
+    <string name="add_to_fav_desc">Add to favorites</string>
+    <string name="remove_from_fav_desc">Remove from favorites</string>
+    <string name="clear_desc">Clear</string>
+    <string name="favorite_desc">Favorite</string>
+    <string name="favorites_reorder_hint">Long press and drag to reorder. Tap edit to change a station.</string>
+    <string name="edit_station_title">Edit station</string>
+    <string name="edit_station_name">Station name</string>
+    <string name="edit_station_url">Stream URL</string>
+    <string name="edit_station_artwork">Artwork URL</string>
+    <string name="save">Save</string>
+    <string name="open_desc">Open</string>
+
+    <!-- Loading / Empty states -->
+    <string name="searching_for_waves">Searching for waves…</string>
+    <string name="no_stations_found">No stations found</string>
+    <string name="load_more">Load More</string>
+    <string name="loading">Loading…</string>
+    <string name="no_genres_selected">No genres selected. Add some in Settings.</string>
+    <string name="no_genres_found">No genres found</string>
+    <string name="no_tag_groups_found">No tag groups found</string>
+    <string name="enter_search_query">Enter a search query</string>
+    <string name="found_stations">Found %d stations</string>
+    <string name="found_stations_select_tag">Found %d stations — select a tag to filter</string>
+    <string name="recent_searches">Recent Searches</string>
+    <string name="tap_to_return">Tap to return</string>
+    <string name="sort_label">Sort:</string>
+    <string name="genres_section">GENRES</string>
+    <string name="search_mode_tag">TAG</string>
+    <string name="search_mode_name">NAME</string>
+    <string name="stations_count">%d stations</string>
+
+    <!-- Settings sub-menu titles -->
+    <string name="settings_personalize_home">Personalize Home Tab</string>
+    <string name="settings_db_update_interval">Database Update Interval</string>
+    <string name="settings_screensaver_prefs">Screensaver Preferences</string>
+    <string name="settings_application_theme">Application Theme</string>
+
+    <!-- Screensaver settings -->
+    <string name="screensaver_activate">Activate Screensaver</string>
+    <string name="screensaver_activate_desc">Engage when music is playing</string>
+    <string name="screensaver_display_mode">Display Mode</string>
+    <string name="screensaver_mode_retro">Retro Station Info</string>
+    <string name="screensaver_mode_black">Deep Black (OLED Safe)</string>
+    <string name="screensaver_idle_timeout">Idle Timeout</string>
+    <string name="screensaver_minutes">%d Minutes</string>
+
+    <!-- Auto-update intervals -->
+    <string name="update_manual">Manual Only</string>
+    <string name="update_every_12h">Every 12 Hours</string>
+    <string name="update_every_24h">Every 24 Hours</string>
+
+    <!-- Theme descriptions -->
+    <string name="theme_blue_neon">Blue Neon</string>
+    <string name="theme_blue_neon_desc">Cool blue neon glow</string>
+    <string name="theme_violet">Violet</string>
+    <string name="theme_violet_desc">Purple and violet tones</string>
+    <string name="theme_monochrome">Monochrome</string>
+    <string name="theme_monochrome_desc">Grey and black</string>
+    <string name="theme_forest">Forest</string>
+    <string name="theme_forest_desc">Green and black</string>
+    <string name="theme_contrast">Contrast</string>
+    <string name="theme_contrast_desc">White and black</string>
+    <string name="theme_black">Black</string>
+    <string name="theme_black_desc">Pure black background</string>
+
+    <!-- File picker -->
+    <string name="file_picker_backup">Backup Favourites</string>
+    <string name="file_picker_restore">Restore Favourites</string>
+    <string name="file_picker_close">Close</string>
+    <string name="file_picker_parent_dir">Go to Parent Directory</string>
+    <string name="file_picker_save_here">SAVE HERE</string>
+    <string name="file_picker_file_label">File:</string>
+    <string name="file_picker_export_label">Export filename:</string>
+
+    <!-- Category descriptions -->
+    <string name="category_desc_home">Top stations</string>
+    <string name="category_desc_popular">Trending stations</string>
+    <string name="category_desc_recent">Recently played</string>
+    <string name="category_desc_genres">Browse by genre</string>
+    <string name="category_desc_countries">Browse by country</string>
+    <string name="category_desc_favourites">Your saved stations</string>
+
+    <!-- Bitrate filter -->
+    <string name="filter_label">Filter:</string>
+    <string name="filter_low">&lt; 192k</string>
+    <string name="filter_high">192k+</string>
+    <string name="filter_flac">Lossless</string>
+    <string name="no_stations_match_filter">No stations match the quality filter</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="stations_count_filtered">%1$d of %2$d stations</string>
+
+    <!-- Settings inline values -->
+    <string name="current_theme">Current: %s</string>
+    <string name="current_category">Current: %s</string>
+    <string name="screensaver_enabled_fmt">Enabled (%dm)</string>
+    <string name="screensaver_disabled">Disabled</string>
+    <string name="update_frequency_hours">Update frequency: %dh</string>
+    <string name="update_frequency_disabled">Update frequency: Disabled</string>
+    <string name="badge_genre">GENRE</string>
+    <string name="badge_country">COUNTRY</string>
+
+    <!-- Screensaver hint -->
+    <string name="press_any_key_to_return">Press any key to return</string>
+
+    <!-- Error / status messages (shown in snackbar/toast) -->
+    <string name="error_playback_service">Failed to connect to playback service</string>
+    <string name="error_no_stations_in_file">No stations found in file</string>
+    <string name="error_database_update">Failed to update database</string>
+    <string name="error_load_popular">Failed to load popular stations</string>
+    <string name="error_load_more">Failed to load more stations</string>
+    <string name="error_load_stations">Failed to load stations</string>
+    <string name="error_load_genres">Failed to load genres</string>
+    <string name="error_load_countries">Failed to load countries</string>
+    <string name="error_load_genre_stations">Failed to load stations for genre</string>
+    <string name="error_load_country_stations">Failed to load stations for country</string>
+    <string name="error_tag_search">Tag search failed</string>
+    <string name="error_search_failed">Search failed</string>
+    <string name="error_station_unavailable">Station unavailable — skipping</string>
+    <string name="status_favorites_exported">Favourites exported successfully</string>
+    <string name="error_playback_failed">Playback failed: %s</string>
+    <string name="error_permission_denied">Storage access denied for \'%s\'. Check System Settings → Permissions.</string>
+    <string name="error_import_failed">Import failed: %s</string>
+    <string name="error_export_failed">Export failed: %s</string>
+    <string name="status_favorites_exported_to">Favourites exported to \'%s\'</string>
+
+
+
+    <!-- Splash -->
+    <string name="splash_tagline">Thousands of stations, free</string>
+
+    <!-- Playing state -->
+    <string name="playing_state_format">Playing • %s</string>
+    <string name="paused_state">Paused</string>
+    <string name="paused_state_format">Paused • %s</string>
+    <string name="live_label">LIVE</string>
+    <string name="buffer_seconds">Buffer %ds</string>
+    <string name="folder_label">Folder</string>
+    <string name="about_tagline">A Premium Retro Experience</string>
+    <string name="about_build_format">Build: %1$s • v%2$s</string>
+    <string name="pip_open">Open App</string>
+    <string name="pip_stop">Stop Radio</string>
+
+    <!-- Settings: current value labels -->
+    <string name="current_value">Current: %s</string>
+    <string name="screensaver_status_enabled">Enabled (%dm)</string>
+    <string name="screensaver_status_disabled">Disabled</string>
+    <string name="last_update_format">Last: %1$s • %2$s stations</string>
+    <string name="last_update_never">Never</string>
+
+    <string name="error_system_picker_unavailable">System file picker unavailable</string>
+    <string name="error_permission_already_granted">Storage permission already granted</string>
+    <string name="error_permission_already_requested">Storage permission already requested</string>
+    <string name="error_all_files_access_granted">All Files Access already granted</string>
+
+    <string name="sort_name">Name</string>
+    <string name="sort_count">Count</string>
+
+    <string name="waveform_type_classic">Classic Bars</string>
+    <string name="waveform_type_mirrored">Mirrored Bars</string>
+    <string name="waveform_type_dots">Bars Dots</string>
+    <string name="waveform_type_dots_hold">Dots with Peak Hold</string>
+
+    <!-- App update check -->
+    <string name="settings_about">About</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_current_version">Current version: %1$s</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">You have the latest version (%1$s)</string>
+    <string name="update_available_short">Version %1$s is available — tap to download</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_message">Version %1$s is available. You have %2$s.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+    <string name="update_check_failed">Couldn\'t check for updates. Check your connection.</string>
+    <string name="update_no_browser">No browser found. Download the update from: %1$s</string>
+    <string name="update_auto_check">Check for updates automatically</string>
+    <string name="update_auto_check_desc">Once a day when the app starts</string>
+    <string name="widget_name_compact">Billas Radio - Compact (4x1)</string>
+    <string name="widget_compact_description">Compact 4x1 bar with artwork, live title and Previous / Play-Pause / Next controls</string>
+    <string name="widget_idle_title">Billas Radio</string>
+    <string name="widget_idle_subtitle">Tap to listen</string>
+    <string name="widget_live">Live</string>
+    <string name="action_previous">Previous</string>
+    <string name="action_next">Next</string>
+    <string name="action_play_pause">Play or pause</string>
+</resources>
